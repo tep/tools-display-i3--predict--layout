@@ -17,6 +17,7 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 
 	"go.i3wm.org/i3"
 )
@@ -26,18 +27,26 @@ const (
 	dfltInsideColor  = "#F66"
 	dfltOutsideColor = "#FF6"
 
-	dfltStackedPeer   = "" // \uF8CB
-	dfltTabbedPeer    = "" // \uF465
-	dfltSplithInside  = "ﲒ" // \uFC92
-	dfltSplithOutside = "ﲖ" // \uFC96
+	// dfltStackedPeer   = "" // \uF8CB
+	// dfltTabbedPeer    = "" // \uF465
+	dfltStackedPeer   = "" // \uF0C9
+	dfltTabbedPeer    = "󰓩" // \UF04E9
+	dfltSplithInside  = "󰞔" // \Uf0794
+	dfltSplithOutside = "󰞘" // \UF0798
 	dfltSplitvInside  = "ﲐ" // \uFC90
-	dfltSplitvOutside = "ﲔ" // \uFC94
+	dfltSplitvOutside = "󰞖" // \UF0796
 
-	dfltNumberIcons = ""
+	// dfltNumberIcons = ""
+	// dfltNumberIcons = "󰼎󰼏󰼐󰼑󰼒󰼓󰼔󰼕󰼖󰼗󰿪"
+	dfltNumberIcons = "🯰🯱🯲🯳🯴🯵🯶🯷🯸🯹"
+
+	numBox = "\u20DE "
 )
 
 type emitter struct {
-	fontNum int
+	pango    bool
+	fontNum  int
+	fontDesc string
 
 	colors struct {
 		peer    string
@@ -56,32 +65,67 @@ type emitter struct {
 }
 
 func (e *emitter) emit(s *stack) {
-	var out string
-
-	ni := []rune(dfltNumberIcons)
-
-	if cnt := s.peers() + 1; cnt < 10 {
-		out += string(ni[cnt])
-	} else {
-		out += string(ni[10])
-	}
-
 	lo, pl := s.nextLayout()
 
-	if i := e.icon(lo, pl); i != "" {
-		out += fmt.Sprintf(" %s ", i)
+	ind := indicator{
+		number: e.numberIcon(s),
+		icon:   e.icon(lo, pl),
+		color:  e.color(pl),
+		font:   e.font(),
 	}
 
-	if c := e.color(pl); c != "" {
-		out = fmt.Sprintf("%%{F%s}%s%%{F-}", c, out)
-	}
-
-	if e.fontNum != 0 {
-		out = fmt.Sprintf("%%{T%d}%s%%{T-}", e.fontNum, out)
+	var out string
+	if e.pango {
+		out = ind.pango()
+	} else {
+		out = ind.polybar()
 	}
 
 	fmt.Println(out)
 }
+
+func (e *emitter) numberIcon(s *stack) string {
+	ni := []rune(dfltNumberIcons)
+	if cnt := s.peers() + 1; cnt < 10 {
+		return string(ni[cnt]) + numBox
+	}
+	return string(ni[10]) + numBox
+}
+
+func (e *emitter) font() string {
+	if e.pango {
+		return e.fontDesc
+	}
+	return strconv.Itoa(e.fontNum)
+}
+
+// func (e *emitter) emit(s *stack) {
+// 	var out string
+//
+// 	ni := []rune(dfltNumberIcons)
+//
+// 	if cnt := s.peers() + 1; cnt < 10 {
+// 		out += string(ni[cnt])
+// 	} else {
+// 		out += string(ni[10])
+// 	}
+//
+// 	lo, pl := s.nextLayout()
+//
+// 	if i := e.icon(lo, pl); i != "" {
+// 		out += fmt.Sprintf(" %s ", i)
+// 	}
+//
+// 	if c := e.color(pl); c != "" {
+// 		out = fmt.Sprintf("%%{F%s}%s%%{F-}", c, out)
+// 	}
+//
+// 	if e.fontNum != 0 {
+// 		out = fmt.Sprintf("%%{T%d}%s%%{T-}", e.fontNum, out)
+// 	}
+//
+// 	fmt.Println(out)
+// }
 
 func (e *emitter) icon(lo i3.Layout, pl placement) string {
 	switch {

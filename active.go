@@ -15,7 +15,11 @@
 
 package main
 
-import "go.i3wm.org/i3"
+import (
+	"fmt"
+
+	"go.i3wm.org/i3"
+)
 
 func activeOutputNode(output string) (*i3.Node, error) {
 	ws, err := i3.GetWorkspaces()
@@ -30,14 +34,20 @@ func activeOutputNode(output string) (*i3.Node, error) {
 
 	for _, w := range ws {
 		if w.Output == output && w.Visible {
-			return activeNode(
+			node := activeNode(
 				t.Root.FindChild(func(n *i3.Node) bool {
 					return n.Type == i3.WorkspaceNode && n.Name == w.Name
-				})), nil
+				}))
+
+			if node == nil {
+				return nil, fmt.Errorf("cannot determine active node for output %q and workspace %q", output, w.Name)
+			}
+
+			return node, nil
 		}
 	}
 
-	return nil, nil
+	return nil, fmt.Errorf("output not found: %s", output)
 }
 
 func activeNode(in *i3.Node) *i3.Node {

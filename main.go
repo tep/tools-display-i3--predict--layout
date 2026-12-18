@@ -38,6 +38,8 @@ var emitr emitter
 func init() {
 	pflag.IntVar(&emitr.fontNum, "font-num", 0, "Polybar font number")
 
+	pflag.StringVar(&emitr.fontDesc, "font-desc", "", "Pango Font Description")
+
 	pflag.StringVar(&emitr.colors.peer, "peer-color", dfltPeerColor, "Color for Stacked or Tabbed Peers")
 	pflag.StringVar(&emitr.colors.inside, "inside-color", dfltInsideColor, "Color for Inside SplitH or SplitV")
 	pflag.StringVar(&emitr.colors.outside, "outside-color", dfltOutsideColor, "Color for Outside SplitH or SplitV")
@@ -60,6 +62,8 @@ func main() {
 	switch {
 	case *output != "" && *oenv != "":
 		log.Fatal("Only one of --output or --output-env may be specified")
+	case emitr.fontNum != 0 && emitr.fontDesc != "":
+		log.Fatal("Only one of --font-num or --font-desc is allowed")
 	case *output != "":
 		oname = *output
 	case *oenv != "":
@@ -67,6 +71,10 @@ func main() {
 		if oname, ok = os.LookupEnv(*oenv); !ok {
 			log.Fatalf("No such environment variable: %s", *oenv)
 		}
+	}
+
+	if emitr.fontDesc != "" {
+		emitr.pango = true
 	}
 
 	if err := run(oname); err != nil {
