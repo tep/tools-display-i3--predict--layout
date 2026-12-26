@@ -5,47 +5,66 @@ import (
 	"strings"
 )
 
+type segment struct {
+	text  string
+	color string
+	font  string
+}
+
 type indicator struct {
-	number string
-	icon   string
-	color  string
-	font   string
+	number segment
+	icon   segment
 }
 
 func (i *indicator) polybar() string {
-	out := i.number
-	if i.icon != "" {
-		out += fmt.Sprintf("%s", i.icon)
+	var parts []string
+	if i.number.text != "" {
+		parts = append(parts, i.number.text)
+	}
+	if i.icon.text != "" {
+		parts = append(parts, i.icon.text)
+	}
+	out := strings.Join(parts, " ")
+
+	if i.icon.color != "" {
+		out = fmt.Sprintf("%%{F%s}%s%%{F-}", i.icon.color, out)
 	}
 
-	if i.color != "" {
-		out = fmt.Sprintf("%%{F%s}%s%%{F-}", i.color, out)
-	}
-
-	if i.font != "0" {
-		out = fmt.Sprintf("%%{T%s}%s%%{T-}", i.font, out)
+	if i.icon.font != "" && i.icon.font != "0" {
+		out = fmt.Sprintf("%%{T%s}%s%%{T-}", i.icon.font, out)
 	}
 
 	return out
 }
 
+func pangoSpan(seg segment) string {
+	if seg.text == "" {
+		return ""
+	}
+
+	var opts []string
+	if seg.color != "" {
+		opts = append(opts, fmt.Sprintf("color=%q", seg.color))
+	}
+	if seg.font != "" {
+		opts = append(opts, fmt.Sprintf("font_desc=%q", seg.font))
+	}
+
+	if len(opts) == 0 {
+		return seg.text
+	}
+
+	return fmt.Sprintf("<span %s>%s</span>", strings.Join(opts, " "), seg.text)
+}
+
 func (i *indicator) pango() string {
-	out := i.number
-
-	if i.icon != "" {
-		out += fmt.Sprintf("%s", i.icon)
+	var parts []string
+	if s := pangoSpan(i.number); s != "" {
+		parts = append(parts, s)
+	}
+	if s := pangoSpan(i.icon); s != "" {
+		parts = append(parts, s)
 	}
 
-	// opts := []string{"letter_spacing=\"-2500\""}
-	opts := []string{}
-
-	if i.color != "" {
-		opts = append(opts, fmt.Sprintf("color=%q", i.color))
-	}
-
-	if i.font != "0" {
-		opts = append(opts, fmt.Sprintf("font_desc=%q", i.font))
-	}
-
-	return fmt.Sprintf("<span %s>%s</span>", strings.Join(opts, " "), out)
+	return strings.Join(parts, " ")
 }
