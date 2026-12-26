@@ -33,7 +33,7 @@ const (
 	dfltTabbedPeer    = "󰓩" // \UF04E9
 	dfltSplithInside  = "󰞔" // \Uf0794
 	dfltSplithOutside = "󰞘" // \UF0798
-	dfltSplitvInside  = "ﲐ" // \uFC90
+	dfltSplitvInside  = "󰞒" // \UF0792
 	dfltSplitvOutside = "󰞖" // \UF0796
 
 	// dfltNumberIcons = ""
