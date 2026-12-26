@@ -185,7 +185,9 @@ func TestPangoSpan(t *testing.T) {
 		{"bare text", segment{text: "A"}, "A"},
 		{"color only", segment{text: "A", color: "#FFF"}, `<span color="#FFF">A</span>`},
 		{"font only", segment{text: "A", font: "Mono 10"}, `<span font_desc="Mono 10">A</span>`},
+		{"rise only", segment{text: "A", rise: "-6pt"}, `<span rise="-6pt">A</span>`},
 		{"color and font", segment{text: "A", color: "#FFF", font: "Mono 10"}, `<span color="#FFF" font_desc="Mono 10">A</span>`},
+		{"color font and rise", segment{text: "A", color: "#FFF", font: "Mono 10", rise: "-6pt"}, `<span color="#FFF" font_desc="Mono 10" rise="-6pt">A</span>`},
 	}
 
 	for _, tc := range tests {
@@ -194,6 +196,27 @@ func TestPangoSpan(t *testing.T) {
 				t.Fatalf("pangoSpan(%+v) = %q, want %q", tc.seg, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestEmitterAlignOnlyOnIconSpan(t *testing.T) {
+	s := makeStack(i3.Stacked, i3.SplitH, 1)
+
+	cfg := defaultConfig()
+	cfg.Fonts = fontsConfig{Number: "Symbola 12", Icon: "Nerd 14"}
+	cfg.Colors.Number = "#CCC"
+
+	eNoAlign := cfg.emitter(0)
+	wantNoAlign := `<span color="#CCC" font_desc="Symbola 12">🯱` + numBox + `</span> <span color="` + dfltPeerColor + `" font_desc="Nerd 14">` + dfltStackedPeer + `</span>`
+	if got := eNoAlign.format(s); got != wantNoAlign {
+		t.Fatalf("without align: format() =\n  %q\nwant:\n  %q", got, wantNoAlign)
+	}
+
+	cfg.Align = "-6pt"
+	eAligned := cfg.emitter(0)
+	wantAligned := `<span color="#CCC" font_desc="Symbola 12">🯱` + numBox + `</span> <span color="` + dfltPeerColor + `" font_desc="Nerd 14" rise="-6pt">` + dfltStackedPeer + `</span>`
+	if got := eAligned.format(s); got != wantAligned {
+		t.Fatalf("with align: format() =\n  %q\nwant:\n  %q", got, wantAligned)
 	}
 }
 

@@ -47,6 +47,7 @@ const (
 type emitter struct {
 	pango   bool
 	fontNum int
+	align   string
 	fonts   fontsConfig
 	colors  colorsConfig
 	icons   iconsConfig
@@ -65,6 +66,7 @@ func (e *emitter) indicator(s *stack) indicator {
 			text:  e.icon(lo, pl),
 			color: e.color(pl),
 			font:  e.iconFont(),
+			rise:  e.align,
 		},
 	}
 }

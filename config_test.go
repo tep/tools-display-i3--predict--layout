@@ -79,6 +79,7 @@ func TestResolveConfigDefaults(t *testing.T) {
 
 func TestResolveConfigFullYAML(t *testing.T) {
 	path := writeTempYAML(t, "full.yaml", `
+align: "-6pt"
 fonts:
   default: "Monospace 10"
   number: "Symbola 12"
@@ -104,6 +105,7 @@ icons:
 	}
 
 	want := config{
+		Align: "-6pt",
 		Fonts: fontsConfig{
 			Default: "Monospace 10",
 			Number:  "Symbola 12",
@@ -172,6 +174,7 @@ func TestResolveConfigEmptyYAML(t *testing.T) {
 
 func TestResolveConfigPrecedence(t *testing.T) {
 	path := writeTempYAML(t, "override.yaml", `
+align: "-4pt"
 fonts:
   default: "Mono 10"
   number: "Symbola 12"
@@ -188,6 +191,7 @@ icons:
 	// Override only a subset via CLI; untouched YAML fields must not be clobbered by CLI defaults.
 	fs, cli := parseTestFlags(t,
 		"-c", path,
+		"-a", "-6pt",
 		"--number-color", "#FFF",
 		"--icon-font-desc", "Custom Icon 16",
 		"--stacked-peer-icon", "C",
@@ -198,6 +202,7 @@ icons:
 	}
 
 	want := config{
+		Align: "-6pt",
 		Fonts: fontsConfig{
 			Default: "Mono 10",
 			Number:  "Symbola 12",
@@ -373,6 +378,11 @@ func TestConfigEmitterPangoActivation(t *testing.T) {
 		{
 			name:      "number color enables pango",
 			cfg:       config{Colors: colorsConfig{Number: "#CCC"}},
+			wantPango: true,
+		},
+		{
+			name:      "align enables pango",
+			cfg:       config{Align: "-6pt"},
 			wantPango: true,
 		},
 		{

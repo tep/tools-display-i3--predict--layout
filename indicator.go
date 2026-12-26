@@ -9,6 +9,7 @@ type segment struct {
 	text  string
 	color string
 	font  string
+	rise  string
 }
 
 type indicator struct {
@@ -48,6 +49,9 @@ func pangoSpan(seg segment) string {
 	}
 	if seg.font != "" {
 		opts = append(opts, fmt.Sprintf("font_desc=%q", seg.font))
+	}
+	if seg.rise != "" {
+		opts = append(opts, fmt.Sprintf("rise=%q", seg.rise))
 	}
 
 	if len(opts) == 0 {

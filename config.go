@@ -26,6 +26,7 @@ import (
 )
 
 type config struct {
+	Align  string       `yaml:"align"`
 	Fonts  fontsConfig  `yaml:"fonts"`
 	Colors colorsConfig `yaml:"colors"`
 	Icons  iconsConfig  `yaml:"icons"`
@@ -96,6 +97,7 @@ type cliFlags struct {
 	output    string
 	outputEnv string
 	fontNum   int
+	align     string
 
 	fontDesc       string
 	numberFontDesc string
@@ -121,6 +123,7 @@ func registerFlags(fs *pflag.FlagSet) *cliFlags {
 	fs.StringVarP(&cli.output, "output", "o", "", "Only process events for the given output")
 	fs.StringVar(&cli.outputEnv, "output-env", "", "Process events only for output specified in given environment variable")
 	fs.IntVar(&cli.fontNum, "font-num", 0, "Polybar font number")
+	fs.StringVarP(&cli.align, "align", "a", "", "Pango rise attribute for icon vertical alignment")
 
 	fs.StringVar(&cli.fontDesc, "font-desc", "", "Default Pango Font Description")
 	fs.StringVar(&cli.numberFontDesc, "number-font-desc", "", "Pango Font Description for number")
@@ -151,6 +154,10 @@ func resolveConfig(fs *pflag.FlagSet, cli *cliFlags) (config, error) {
 		if err := cfg.loadYAML(cli.config); err != nil {
 			return config{}, err
 		}
+	}
+
+	if fs.Changed("align") {
+		cfg.Align = cli.align
 	}
 
 	if fs.Changed("font-desc") {
@@ -220,10 +227,11 @@ func resolveOutput(cli *cliFlags) (string, error) {
 }
 
 func (c config) emitter(fontNum int) emitter {
-	pango := fontNum == 0 && (c.Fonts.Default != "" || c.Fonts.Number != "" || c.Fonts.Icon != "" || c.Colors.Number != "")
+	pango := fontNum == 0 && (c.Fonts.Default != "" || c.Fonts.Number != "" || c.Fonts.Icon != "" || c.Colors.Number != "" || c.Align != "")
 	return emitter{
 		pango:   pango,
 		fontNum: fontNum,
+		align:   c.Align,
 		fonts:   c.Fonts,
 		colors:  c.Colors,
 		icons:   c.Icons,
