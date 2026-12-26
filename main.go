@@ -29,56 +29,28 @@ import (
 )
 
 var (
-	output = pflag.StringP("output", "o", "", "Only process events for the given output")
-	oenv   = pflag.String("output-env", "", "Process events only for output specified in given environment variable")
+	cli   *cliFlags
+	emitr emitter
 )
 
-var emitr emitter
-
 func init() {
-	pflag.IntVar(&emitr.fontNum, "font-num", 0, "Polybar font number")
-
-	pflag.StringVar(&emitr.fonts.Default, "font-desc", "", "Default Pango Font Description")
-	pflag.StringVar(&emitr.fonts.Number, "number-font-desc", "", "Pango Font Description for number")
-	pflag.StringVar(&emitr.fonts.Icon, "icon-font-desc", "", "Pango Font Description for icon")
-
-	pflag.StringVar(&emitr.colors.Number, "number-color", "", "Constant color for number (defaults to active icon color)")
-	pflag.StringVar(&emitr.colors.Peer, "peer-color", dfltPeerColor, "Color for Stacked or Tabbed Peers")
-	pflag.StringVar(&emitr.colors.Inside, "inside-color", dfltInsideColor, "Color for Inside SplitH or SplitV")
-	pflag.StringVar(&emitr.colors.Outside, "outside-color", dfltOutsideColor, "Color for Outside SplitH or SplitV")
-
-	pflag.StringVar(emitr.icons.StackedPeer.ptr(), "stacked-peer-icon", dfltStackedPeer, "Icon for Stacked Peer Prediction")
-	pflag.StringVar(emitr.icons.TabbedPeer.ptr(), "tabbed-peer-icon", dfltTabbedPeer, "Icon for Tabbed Peer Prediction")
-
-	pflag.StringVar(emitr.icons.SplithInside.ptr(), "splith-inside-icon", dfltSplithInside, "Icon for SplitH Inside Prediction")
-	pflag.StringVar(emitr.icons.SplithOutside.ptr(), "splith-outside-icon", dfltSplithOutside, "Icon for SplitH Outside Prediction")
-
-	pflag.StringVar(emitr.icons.SplitvInside.ptr(), "splitv-inside-icon", dfltSplitvInside, "Icon for SplitV Inside Prediction")
-	pflag.StringVar(emitr.icons.SplitvOutside.ptr(), "splitv-outside-icon", dfltSplitvOutside, "Icon for SplitV Outside Prediction")
+	cli = registerFlags(pflag.CommandLine)
 }
 
 func main() {
 	toolman.Init(toolman.Quiet())
 
-	var oname string
-
-	switch {
-	case *output != "" && *oenv != "":
-		log.Fatal("Only one of --output or --output-env may be specified")
-	case emitr.fontNum != 0 && (emitr.fonts.Default != "" || emitr.fonts.Number != "" || emitr.fonts.Icon != ""):
-		log.Fatal("Only one of --font-num or Pango font descriptions is allowed")
-	case *output != "":
-		oname = *output
-	case *oenv != "":
-		var ok bool
-		if oname, ok = os.LookupEnv(*oenv); !ok {
-			log.Fatalf("No such environment variable: %s", *oenv)
-		}
+	oname, err := resolveOutput(cli)
+	if err != nil {
+		log.Fatal(err)
 	}
 
-	if emitr.fonts.Default != "" || emitr.fonts.Number != "" || emitr.fonts.Icon != "" || emitr.colors.Number != "" {
-		emitr.pango = true
+	cfg, err := resolveConfig(pflag.CommandLine, cli)
+	if err != nil {
+		log.Fatal(err)
 	}
+
+	emitr = cfg.emitter(cli.fontNum)
 
 	if err := run(oname); err != nil {
 		fmt.Fprintf(os.Stderr, "ERROR: %v\n", err)

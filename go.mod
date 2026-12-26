@@ -5,6 +5,7 @@ go 1.25
 require (
 	github.com/spf13/pflag v1.1.0
 	go.i3wm.org/i3 v0.0.0-20190604153705-24af49cb29e4
+	gopkg.in/yaml.v3 v3.0.1
 	toolman.org/base/log/v2 v2.1.0
 	toolman.org/base/toolman/v2 v2.1.2
 )

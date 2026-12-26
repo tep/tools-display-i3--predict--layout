@@ -44,28 +44,6 @@ const (
 	numBox = "\u20DE"
 )
 
-type fontsConfig struct {
-	Default string
-	Number  string
-	Icon    string
-}
-
-type colorsConfig struct {
-	Number  string
-	Peer    string
-	Inside  string
-	Outside string
-}
-
-type iconsConfig struct {
-	StackedPeer   icon
-	TabbedPeer    icon
-	SplithInside  icon
-	SplithOutside icon
-	SplitvInside  icon
-	SplitvOutside icon
-}
-
 type emitter struct {
 	pango   bool
 	fontNum int
@@ -175,10 +153,6 @@ func (e *emitter) color(pl placement) string {
 }
 
 type icon string
-
-func (i *icon) ptr() *string {
-	return (*string)(i)
-}
 
 func (i icon) String() string {
 	if len(i) == 0 {

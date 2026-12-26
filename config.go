@@ -1,0 +1,231 @@
+// Copyright © 2018 Timothy E. Peoples <eng@toolman.org>
+//
+// This program is free software; you can redistribute it and/or
+// modify it under the terms of the GNU General Public License
+// as published by the Free Software Foundation; either version 2
+// of the License, or (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU Lesser General Public License
+// along with this program. If not, see <http://www.gnu.org/licenses/>.
+
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+
+	"github.com/spf13/pflag"
+	"gopkg.in/yaml.v3"
+)
+
+type config struct {
+	Fonts  fontsConfig  `yaml:"fonts"`
+	Colors colorsConfig `yaml:"colors"`
+	Icons  iconsConfig  `yaml:"icons"`
+}
+
+type fontsConfig struct {
+	Default string `yaml:"default"`
+	Number  string `yaml:"number"`
+	Icon    string `yaml:"icon"`
+}
+
+type colorsConfig struct {
+	Number  string `yaml:"number"`
+	Peer    string `yaml:"peer"`
+	Inside  string `yaml:"inside"`
+	Outside string `yaml:"outside"`
+}
+
+type iconsConfig struct {
+	StackedPeer   icon `yaml:"stacked-peer"`
+	TabbedPeer    icon `yaml:"tabbed-peer"`
+	SplithInside  icon `yaml:"splith-inside"`
+	SplithOutside icon `yaml:"splith-outside"`
+	SplitvInside  icon `yaml:"splitv-inside"`
+	SplitvOutside icon `yaml:"splitv-outside"`
+}
+
+func defaultConfig() config {
+	return config{
+		Colors: colorsConfig{
+			Peer:    dfltPeerColor,
+			Inside:  dfltInsideColor,
+			Outside: dfltOutsideColor,
+		},
+		Icons: iconsConfig{
+			StackedPeer:   dfltStackedPeer,
+			TabbedPeer:    dfltTabbedPeer,
+			SplithInside:  dfltSplithInside,
+			SplithOutside: dfltSplithOutside,
+			SplitvInside:  dfltSplitvInside,
+			SplitvOutside: dfltSplitvOutside,
+		},
+	}
+}
+
+func (c *config) loadYAML(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	dec := yaml.NewDecoder(f)
+	dec.KnownFields(true)
+
+	if err := dec.Decode(c); err != nil {
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		return fmt.Errorf("decoding config %q: %w", path, err)
+	}
+
+	return nil
+}
+
+type cliFlags struct {
+	config    string
+	output    string
+	outputEnv string
+	fontNum   int
+
+	fontDesc       string
+	numberFontDesc string
+	iconFontDesc   string
+
+	numberColor  string
+	peerColor    string
+	insideColor  string
+	outsideColor string
+
+	stackedPeerIcon   string
+	tabbedPeerIcon    string
+	splithInsideIcon  string
+	splithOutsideIcon string
+	splitvInsideIcon  string
+	splitvOutsideIcon string
+}
+
+func registerFlags(fs *pflag.FlagSet) *cliFlags {
+	cli := new(cliFlags)
+
+	fs.StringVarP(&cli.config, "config", "c", "", "Path to YAML configuration file")
+	fs.StringVarP(&cli.output, "output", "o", "", "Only process events for the given output")
+	fs.StringVar(&cli.outputEnv, "output-env", "", "Process events only for output specified in given environment variable")
+	fs.IntVar(&cli.fontNum, "font-num", 0, "Polybar font number")
+
+	fs.StringVar(&cli.fontDesc, "font-desc", "", "Default Pango Font Description")
+	fs.StringVar(&cli.numberFontDesc, "number-font-desc", "", "Pango Font Description for number")
+	fs.StringVar(&cli.iconFontDesc, "icon-font-desc", "", "Pango Font Description for icon")
+
+	fs.StringVar(&cli.numberColor, "number-color", "", "Constant color for number (defaults to active icon color)")
+	fs.StringVar(&cli.peerColor, "peer-color", dfltPeerColor, "Color for Stacked or Tabbed Peers")
+	fs.StringVar(&cli.insideColor, "inside-color", dfltInsideColor, "Color for Inside SplitH or SplitV")
+	fs.StringVar(&cli.outsideColor, "outside-color", dfltOutsideColor, "Color for Outside SplitH or SplitV")
+
+	fs.StringVar(&cli.stackedPeerIcon, "stacked-peer-icon", dfltStackedPeer, "Icon for Stacked Peer Prediction")
+	fs.StringVar(&cli.tabbedPeerIcon, "tabbed-peer-icon", dfltTabbedPeer, "Icon for Tabbed Peer Prediction")
+	fs.StringVar(&cli.splithInsideIcon, "splith-inside-icon", dfltSplithInside, "Icon for SplitH Inside Prediction")
+	fs.StringVar(&cli.splithOutsideIcon, "splith-outside-icon", dfltSplithOutside, "Icon for SplitH Outside Prediction")
+	fs.StringVar(&cli.splitvInsideIcon, "splitv-inside-icon", dfltSplitvInside, "Icon for SplitV Inside Prediction")
+	fs.StringVar(&cli.splitvOutsideIcon, "splitv-outside-icon", dfltSplitvOutside, "Icon for SplitV Outside Prediction")
+
+	return cli
+}
+
+func resolveConfig(fs *pflag.FlagSet, cli *cliFlags) (config, error) {
+	cfg := defaultConfig()
+
+	if fs.Changed("config") {
+		if cli.config == "" {
+			return config{}, errors.New("--config path cannot be empty")
+		}
+		if err := cfg.loadYAML(cli.config); err != nil {
+			return config{}, err
+		}
+	}
+
+	if fs.Changed("font-desc") {
+		cfg.Fonts.Default = cli.fontDesc
+	}
+	if fs.Changed("number-font-desc") {
+		cfg.Fonts.Number = cli.numberFontDesc
+	}
+	if fs.Changed("icon-font-desc") {
+		cfg.Fonts.Icon = cli.iconFontDesc
+	}
+
+	if fs.Changed("number-color") {
+		cfg.Colors.Number = cli.numberColor
+	}
+	if fs.Changed("peer-color") {
+		cfg.Colors.Peer = cli.peerColor
+	}
+	if fs.Changed("inside-color") {
+		cfg.Colors.Inside = cli.insideColor
+	}
+	if fs.Changed("outside-color") {
+		cfg.Colors.Outside = cli.outsideColor
+	}
+
+	if fs.Changed("stacked-peer-icon") {
+		cfg.Icons.StackedPeer = icon(cli.stackedPeerIcon)
+	}
+	if fs.Changed("tabbed-peer-icon") {
+		cfg.Icons.TabbedPeer = icon(cli.tabbedPeerIcon)
+	}
+	if fs.Changed("splith-inside-icon") {
+		cfg.Icons.SplithInside = icon(cli.splithInsideIcon)
+	}
+	if fs.Changed("splith-outside-icon") {
+		cfg.Icons.SplithOutside = icon(cli.splithOutsideIcon)
+	}
+	if fs.Changed("splitv-inside-icon") {
+		cfg.Icons.SplitvInside = icon(cli.splitvInsideIcon)
+	}
+	if fs.Changed("splitv-outside-icon") {
+		cfg.Icons.SplitvOutside = icon(cli.splitvOutsideIcon)
+	}
+
+	if cli.fontNum != 0 && (cfg.Fonts.Default != "" || cfg.Fonts.Number != "" || cfg.Fonts.Icon != "") {
+		return config{}, errors.New("Only one of --font-num or Pango font descriptions is allowed")
+	}
+
+	return cfg, nil
+}
+
+func resolveOutput(cli *cliFlags) (string, error) {
+	switch {
+	case cli.output != "" && cli.outputEnv != "":
+		return "", errors.New("Only one of --output or --output-env may be specified")
+	case cli.output != "":
+		return cli.output, nil
+	case cli.outputEnv != "":
+		oname, ok := os.LookupEnv(cli.outputEnv)
+		if !ok {
+			return "", fmt.Errorf("No such environment variable: %s", cli.outputEnv)
+		}
+		return oname, nil
+	default:
+		return "", nil
+	}
+}
+
+func (c config) emitter(fontNum int) emitter {
+	pango := fontNum == 0 && (c.Fonts.Default != "" || c.Fonts.Number != "" || c.Fonts.Icon != "" || c.Colors.Number != "")
+	return emitter{
+		pango:   pango,
+		fontNum: fontNum,
+		fonts:   c.Fonts,
+		colors:  c.Colors,
+		icons:   c.Icons,
+	}
+}

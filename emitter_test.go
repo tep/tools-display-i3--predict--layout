@@ -36,22 +36,9 @@ func makeStack(parentLayout, grandparentLayout i3.Layout, siblingCount int) *sta
 }
 
 func testDefaultEmitter() emitter {
-	return emitter{
-		pango: true,
-		colors: colorsConfig{
-			Peer:    dfltPeerColor,
-			Inside:  dfltInsideColor,
-			Outside: dfltOutsideColor,
-		},
-		icons: iconsConfig{
-			StackedPeer:   dfltStackedPeer,
-			TabbedPeer:    dfltTabbedPeer,
-			SplithInside:  dfltSplithInside,
-			SplithOutside: dfltSplithOutside,
-			SplitvInside:  dfltSplitvInside,
-			SplitvOutside: dfltSplitvOutside,
-		},
-	}
+	e := defaultConfig().emitter(0)
+	e.pango = true
+	return e
 }
 
 func TestEmitterSeparateNumberColorAndFonts(t *testing.T) {
