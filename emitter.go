@@ -17,6 +17,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"strconv"
 
 	"go.i3wm.org/i3"
@@ -47,13 +48,50 @@ const (
 )
 
 type emitter struct {
-	pango   bool
-	fontNum int
-	align   string
-	spacing int
-	fonts   fontsConfig
-	colors  colorsConfig
-	icons   iconsConfig
+	pango    bool
+	fontNum  int
+	align    string
+	spacing  int
+	fonts    fontsConfig
+	colors   colorsConfig
+	icons    iconsConfig
+	reloader *configReloader
+}
+
+func (e *emitter) maybeReload() {
+	r := e.reloader
+	if r == nil || r.path == "" {
+		return
+	}
+
+	info, err := os.Stat(r.path)
+	if err != nil {
+		r.warn("failed to stat config %q: %v", r.path, err)
+		return
+	}
+
+	if info.ModTime().Equal(r.mtime) {
+		return
+	}
+
+	cfg := defaultConfig()
+	newMtime, err := cfg.loadYAML(r.path)
+	if err != nil {
+		r.mtime = info.ModTime()
+		r.warn("failed to reload config %q: %v", r.path, err)
+		return
+	}
+
+	if err := applyCLIOverrides(&cfg, r.fs, r.cli); err != nil {
+		r.mtime = newMtime
+		r.warn("failed to reload config %q: %v", r.path, err)
+		return
+	}
+
+	next := cfg.emitter(r.cli.fontNum)
+	next.reloader = r
+	r.mtime = newMtime
+	*e = next
 }
 
 func (e *emitter) indicator(s *stack) indicator {
@@ -76,6 +114,7 @@ func (e *emitter) indicator(s *stack) indicator {
 }
 
 func (e *emitter) format(s *stack) string {
+	e.maybeReload()
 	ind := e.indicator(s)
 	if e.pango {
 		return ind.pango()

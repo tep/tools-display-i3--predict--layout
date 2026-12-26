@@ -45,12 +45,13 @@ func main() {
 		log.Fatal(err)
 	}
 
-	cfg, err := resolveConfig(pflag.CommandLine, cli)
+	cfg, reloader, err := resolveConfig(pflag.CommandLine, cli)
 	if err != nil {
 		log.Fatal(err)
 	}
 
 	emitr = cfg.emitter(cli.fontNum)
+	emitr.reloader = reloader
 
 	if err := run(oname); err != nil {
 		fmt.Fprintf(os.Stderr, "ERROR: %v\n", err)

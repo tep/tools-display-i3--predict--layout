@@ -75,9 +75,12 @@ func TestDefaultConfig(t *testing.T) {
 
 func TestResolveConfigDefaults(t *testing.T) {
 	fs, cli := parseTestFlags(t)
-	got, err := resolveConfig(fs, cli)
+	got, reloader, err := resolveConfig(fs, cli)
 	if err != nil {
 		t.Fatalf("resolveConfig() unexpected error: %v", err)
+	}
+	if reloader != nil {
+		t.Fatalf("expected nil reloader when default config file is absent, got %+v", reloader)
 	}
 	if want := defaultConfig(); got != want {
 		t.Fatalf("resolveConfig() = %+v, want %+v", got, want)
@@ -107,9 +110,12 @@ icons:
 `)
 
 	fs, cli := parseTestFlags(t, "-c", path)
-	got, err := resolveConfig(fs, cli)
+	got, reloader, err := resolveConfig(fs, cli)
 	if err != nil {
 		t.Fatalf("resolveConfig() unexpected error: %v", err)
+	}
+	if reloader == nil || reloader.path != path {
+		t.Fatalf("expected reloader for %q, got %+v", path, reloader)
 	}
 
 	want := config{
@@ -154,7 +160,7 @@ icons:
 `)
 
 	fs, cli := parseTestFlags(t, "--config", path)
-	got, err := resolveConfig(fs, cli)
+	got, _, err := resolveConfig(fs, cli)
 	if err != nil {
 		t.Fatalf("resolveConfig() unexpected error: %v", err)
 	}
@@ -174,9 +180,12 @@ icons:
 func TestResolveConfigEmptyYAML(t *testing.T) {
 	path := writeTempYAML(t, "empty.yaml", "# comments only\n")
 	fs, cli := parseTestFlags(t, "-c", path)
-	got, err := resolveConfig(fs, cli)
+	got, reloader, err := resolveConfig(fs, cli)
 	if err != nil {
 		t.Fatalf("resolveConfig() unexpected error: %v", err)
+	}
+	if reloader == nil {
+		t.Fatal("expected non-nil reloader for existing empty config file")
 	}
 	if want := defaultConfig(); got != want {
 		t.Fatalf("resolveConfig() = %+v, want %+v", got, want)
@@ -209,7 +218,7 @@ icons:
 		"--icon-font-desc", "Custom Icon 16",
 		"--stacked-peer-icon", "C",
 	)
-	got, err := resolveConfig(fs, cli)
+	got, _, err := resolveConfig(fs, cli)
 	if err != nil {
 		t.Fatalf("resolveConfig() unexpected error: %v", err)
 	}
@@ -333,7 +342,7 @@ func TestResolveConfigErrors(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			fs, cli := parseTestFlags(t, tc.args...)
-			_, err := resolveConfig(fs, cli)
+			_, _, err := resolveConfig(fs, cli)
 			if err == nil {
 				t.Fatalf("expected error containing %q, got nil", tc.wantErr)
 			}
@@ -388,30 +397,40 @@ func TestResolveConfigDefaultFileAutoLoad(t *testing.T) {
 	t.Run("absent default file uses defaults", func(t *testing.T) {
 		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 		fs, cli := parseTestFlagsRaw(t)
-		got, err := resolveConfig(fs, cli)
+		got, reloader, err := resolveConfig(fs, cli)
 		if err != nil {
 			t.Fatalf("resolveConfig() unexpected error: %v", err)
+		}
+		if reloader != nil {
+			t.Fatalf("expected nil reloader, got %+v", reloader)
 		}
 		if want := defaultConfig(); got != want {
 			t.Fatalf("resolveConfig() = %+v, want %+v", got, want)
 		}
 	})
 
-	t.Run("present default file loads", func(t *testing.T) {
+	t.Run("present default file loads and caches mtime", func(t *testing.T) {
 		xdg := t.TempDir()
 		t.Setenv("XDG_CONFIG_HOME", xdg)
 		p := filepath.Join(xdg, dfltConfigFile)
 		if err := os.WriteFile(p, []byte("spacing: 3\ncolors:\n  number: \"#123\"\n"), 0o600); err != nil {
 			t.Fatalf("writing default config: %v", err)
 		}
+		info, err := os.Stat(p)
+		if err != nil {
+			t.Fatalf("stat default config: %v", err)
+		}
 
 		fs, cli := parseTestFlagsRaw(t)
-		got, err := resolveConfig(fs, cli)
+		got, reloader, err := resolveConfig(fs, cli)
 		if err != nil {
 			t.Fatalf("resolveConfig() unexpected error: %v", err)
 		}
 		if got.Spacing != 3 || got.Colors.Number != "#123" {
 			t.Fatalf("unexpected loaded config: %+v", got)
+		}
+		if reloader == nil || reloader.path != p || !reloader.mtime.Equal(info.ModTime()) {
+			t.Fatalf("unexpected reloader: %+v (want path=%q mtime=%v)", reloader, p, info.ModTime())
 		}
 	})
 
@@ -424,7 +443,7 @@ func TestResolveConfigDefaultFileAutoLoad(t *testing.T) {
 		}
 
 		fs, cli := parseTestFlagsRaw(t)
-		if _, err := resolveConfig(fs, cli); err == nil {
+		if _, _, err := resolveConfig(fs, cli); err == nil {
 			t.Fatal("expected error for invalid default config file, got nil")
 		}
 	})
@@ -438,9 +457,12 @@ func TestResolveConfigDefaultFileAutoLoad(t *testing.T) {
 		}
 
 		fs, cli := parseTestFlagsRaw(t, "-c", "")
-		got, err := resolveConfig(fs, cli)
+		got, reloader, err := resolveConfig(fs, cli)
 		if err != nil {
 			t.Fatalf("resolveConfig() unexpected error: %v", err)
+		}
+		if reloader != nil {
+			t.Fatalf("expected nil reloader when -c \"\" passed, got %+v", reloader)
 		}
 		if want := defaultConfig(); got != want {
 			t.Fatalf("resolveConfig() = %+v, want %+v", got, want)

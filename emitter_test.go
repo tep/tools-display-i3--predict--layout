@@ -16,7 +16,12 @@
 package main
 
 import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"go.i3wm.org/i3"
 )
@@ -35,19 +40,14 @@ func makeStack(parentLayout, grandparentLayout i3.Layout, siblingCount int) *sta
 	}
 }
 
-func testDefaultEmitter() emitter {
-	e := defaultConfig().emitter(0)
-	e.pango = true
-	return e
-}
-
 func TestEmitterSeparateNumberColorAndFonts(t *testing.T) {
-	e := testDefaultEmitter()
-	e.fonts = fontsConfig{
+	cfg := defaultConfig()
+	cfg.Fonts = fontsConfig{
 		Number: "Symbola 12",
 		Icon:   "Nerd 14",
 	}
-	e.colors.Number = "#CCCCCC"
+	cfg.Colors.Number = "#CCCCCC"
+	e := cfg.emitter(0)
 
 	tests := []struct {
 		name string
@@ -96,11 +96,12 @@ func TestEmitterSeparateNumberColorAndFonts(t *testing.T) {
 }
 
 func TestEmitterNumberColorFallbackToIconColor(t *testing.T) {
-	e := testDefaultEmitter()
-	e.fonts = fontsConfig{
+	cfg := defaultConfig()
+	cfg.Fonts = fontsConfig{
 		Number: "Symbola 12",
 		Icon:   "Nerd 14",
 	}
+	e := cfg.emitter(0)
 
 	tests := []struct {
 		name      string
@@ -153,8 +154,9 @@ func TestEmitterFontFallbacks(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			e := testDefaultEmitter()
-			e.fonts = tc.fonts
+			cfg := defaultConfig()
+			cfg.Fonts = tc.fonts
+			e := cfg.emitter(0)
 			if got := e.format(s); got != tc.want {
 				t.Fatalf("format() =\n  %q\nwant:\n  %q", got, tc.want)
 			}
@@ -163,9 +165,10 @@ func TestEmitterFontFallbacks(t *testing.T) {
 }
 
 func TestEmitterEmptyIconOmitsSpaceAndSecondSpan(t *testing.T) {
-	e := testDefaultEmitter()
-	e.fonts = fontsConfig{Number: "Symbola 12", Icon: "Nerd 14"}
-	e.colors.Number = "#CCC"
+	cfg := defaultConfig()
+	cfg.Fonts = fontsConfig{Number: "Symbola 12", Icon: "Nerd 14"}
+	cfg.Colors.Number = "#CCC"
+	e := cfg.emitter(0)
 
 	// Unknown layout yields empty icon and empty placement color.
 	s := &stack{nodes: []*i3.Node{{Type: i3.Con}}}
@@ -264,8 +267,149 @@ func TestEmitterSpacing(t *testing.T) {
 	})
 }
 
+func TestEmitterConfigHotReload(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+
+	writeWithTime := func(content string, mtime time.Time) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatalf("writing config: %v", err)
+		}
+		if err := os.Chtimes(path, mtime, mtime); err != nil {
+			t.Fatalf("chtimes config: %v", err)
+		}
+	}
+
+	t0 := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	writeWithTime(`
+align: "-4pt"
+spacing: 2
+fonts:
+  number: "Symbola 12"
+  icon: "Nerd 14"
+colors:
+  number: "#111"
+  peer: "#0F0"
+`, t0)
+
+	fs, cli := parseTestFlags(t, "-c", path, "--number-color", "#FFF")
+	cfg, reloader, err := resolveConfig(fs, cli)
+	if err != nil {
+		t.Fatalf("resolveConfig() unexpected error: %v", err)
+	}
+	var warnBuf bytes.Buffer
+	reloader.warnOut = &warnBuf
+
+	e := cfg.emitter(cli.fontNum)
+	e.reloader = reloader
+	s := makeStack(i3.Stacked, i3.SplitH, 1)
+
+	want1 := `<span color="#FFF" font_desc="Symbola 12">🯱` + numBox + `</span>&#xA0;&#xA0;<span color="#0F0" font_desc="Nerd 14" rise="-4pt">` + dfltStackedPeer + `</span>`
+	if got := e.format(s); got != want1 {
+		t.Fatalf("initial format() =\n  %q\nwant:\n  %q", got, want1)
+	}
+	if warnBuf.Len() != 0 {
+		t.Fatalf("unexpected warning: %q", warnBuf.String())
+	}
+
+	// Valid reload: new YAML values apply while CLI --number-color persists.
+	writeWithTime(`
+align: "-6pt"
+spacing: 3
+fonts:
+  number: "Symbola 13"
+  icon: "Nerd 15"
+colors:
+  number: "#000"
+  peer: "#00F"
+`, t0.Add(2*time.Second))
+
+	want2 := `<span color="#FFF" font_desc="Symbola 13">🯱` + numBox + `</span>&#xA0;&#xA0;&#xA0;<span color="#00F" font_desc="Nerd 15" rise="-6pt">` + dfltStackedPeer + `</span>`
+	if got := e.format(s); got != want2 {
+		t.Fatalf("reloaded format() =\n  %q\nwant:\n  %q", got, want2)
+	}
+	if warnBuf.Len() != 0 {
+		t.Fatalf("unexpected warning after valid reload: %q", warnBuf.String())
+	}
+
+	// Removing keys resets them back to defaults (spacing=1, align="").
+	writeWithTime(`
+fonts:
+  number: "Symbola 13"
+  icon: "Nerd 15"
+colors:
+  peer: "#00F"
+`, t0.Add(4*time.Second))
+
+	want3 := `<span color="#FFF" font_desc="Symbola 13">🯱` + numBox + `</span>&#xA0;<span color="#00F" font_desc="Nerd 15">` + dfltStackedPeer + `</span>`
+	if got := e.format(s); got != want3 {
+		t.Fatalf("reset-to-default format() =\n  %q\nwant:\n  %q", got, want3)
+	}
+	if warnBuf.Len() != 0 {
+		t.Fatalf("unexpected warning after reset reload: %q", warnBuf.String())
+	}
+
+	// Invalid YAML syntax: warn to stderr and keep previous config.
+	writeWithTime("fonts: [broken\n", t0.Add(6*time.Second))
+	if got := e.format(s); got != want3 {
+		t.Fatalf("after invalid reload: format() = %q, want previous %q", got, want3)
+	}
+	if !strings.Contains(warnBuf.String(), "WARNING:") {
+		t.Fatalf("expected warning on invalid reload, got %q", warnBuf.String())
+	}
+
+	// Calling again without changing the broken file must not spam duplicate warnings.
+	warnBuf.Reset()
+	if got := e.format(s); got != want3 {
+		t.Fatalf("repeat call on broken file: format() = %q, want previous %q", got, want3)
+	}
+	if warnBuf.Len() != 0 {
+		t.Fatalf("expected no duplicate warning for unchanged broken file, got %q", warnBuf.String())
+	}
+
+	// Negative spacing in YAML: warn and keep previous config.
+	writeWithTime("spacing: -1\n", t0.Add(8*time.Second))
+	if got := e.format(s); got != want3 {
+		t.Fatalf("after negative spacing reload: format() = %q, want previous %q", got, want3)
+	}
+	if !strings.Contains(warnBuf.String(), "WARNING:") {
+		t.Fatalf("expected warning on negative spacing reload, got %q", warnBuf.String())
+	}
+
+	// Recover with valid YAML.
+	warnBuf.Reset()
+	writeWithTime(`
+spacing: 0
+fonts:
+  number: "Mono 10"
+  icon: "Icon 12"
+colors:
+  peer: "#ABC"
+`, t0.Add(10*time.Second))
+
+	want4 := `<span color="#FFF" font_desc="Mono 10">🯱` + numBox + `</span><span color="#ABC" font_desc="Icon 12">` + dfltStackedPeer + `</span>`
+	if got := e.format(s); got != want4 {
+		t.Fatalf("recovered format() =\n  %q\nwant:\n  %q", got, want4)
+	}
+	if warnBuf.Len() != 0 {
+		t.Fatalf("unexpected warning after recovery: %q", warnBuf.String())
+	}
+
+	// Deleting the config file: warn and keep previous config.
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("removing config: %v", err)
+	}
+	if got := e.format(s); got != want4 {
+		t.Fatalf("after delete: format() = %q, want previous %q", got, want4)
+	}
+	if !strings.Contains(warnBuf.String(), "WARNING:") {
+		t.Fatalf("expected warning after deleting config file, got %q", warnBuf.String())
+	}
+}
+
 func TestEmitterNumberIconBounds(t *testing.T) {
-	e := testDefaultEmitter()
+	e := defaultConfig().emitter(0)
 
 	tests := []struct {
 		name         string

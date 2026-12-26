@@ -21,6 +21,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/spf13/pflag"
 	"gopkg.in/yaml.v3"
@@ -104,12 +105,17 @@ func (s *yamlSpacing) UnmarshalYAML(value *yaml.Node) error {
 	return nil
 }
 
-func (c *config) loadYAML(path string) error {
+func (c *config) loadYAML(path string) (time.Time, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
 	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil {
+		return time.Time{}, err
+	}
 
 	dec := yaml.NewDecoder(f)
 	dec.KnownFields(true)
@@ -130,9 +136,9 @@ func (c *config) loadYAML(path string) error {
 
 	if err := dec.Decode(&raw); err != nil {
 		if errors.Is(err, io.EOF) {
-			return nil
+			return info.ModTime(), nil
 		}
-		return fmt.Errorf("decoding config %q: %w", path, err)
+		return time.Time{}, fmt.Errorf("decoding config %q: %w", path, err)
 	}
 
 	c.Align = raw.Align
@@ -141,7 +147,7 @@ func (c *config) loadYAML(path string) error {
 	c.Colors = raw.Colors
 	c.Icons = raw.Icons
 
-	return nil
+	return info.ModTime(), nil
 }
 
 type cliFlags struct {
@@ -198,19 +204,23 @@ func registerFlags(fs *pflag.FlagSet) *cliFlags {
 	return cli
 }
 
-func resolveConfig(fs *pflag.FlagSet, cli *cliFlags) (config, error) {
-	cfg := defaultConfig()
+type configReloader struct {
+	path    string
+	mtime   time.Time
+	fs      *pflag.FlagSet
+	cli     *cliFlags
+	warnOut io.Writer
+}
 
-	if cli.config != "" {
-		if err := cfg.loadYAML(cli.config); err != nil {
-			if !fs.Changed("config") && errors.Is(err, os.ErrNotExist) {
-				// Default config path is optional when absent.
-			} else {
-				return config{}, err
-			}
-		}
+func (r *configReloader) warn(format string, args ...any) {
+	w := r.warnOut
+	if w == nil {
+		w = os.Stderr
 	}
+	fmt.Fprintf(w, "WARNING: "+format+" (keeping previous configuration)\n", args...)
+}
 
+func applyCLIOverrides(cfg *config, fs *pflag.FlagSet, cli *cliFlags) error {
 	if fs.Changed("align") {
 		cfg.Align = cli.align
 	}
@@ -261,14 +271,44 @@ func resolveConfig(fs *pflag.FlagSet, cli *cliFlags) (config, error) {
 	}
 
 	if cfg.Spacing < 0 {
-		return config{}, fmt.Errorf("spacing must be non-negative: %d", cfg.Spacing)
+		return fmt.Errorf("spacing must be non-negative: %d", cfg.Spacing)
 	}
 
 	if cli.fontNum != 0 && (cfg.Fonts.Default != "" || cfg.Fonts.Number != "" || cfg.Fonts.Icon != "") {
-		return config{}, errors.New("Only one of --font-num or Pango font descriptions is allowed")
+		return errors.New("Only one of --font-num or Pango font descriptions is allowed")
 	}
 
-	return cfg, nil
+	return nil
+}
+
+func resolveConfig(fs *pflag.FlagSet, cli *cliFlags) (config, *configReloader, error) {
+	cfg := defaultConfig()
+	var reloader *configReloader
+
+	if cli.config != "" {
+		mtime, err := cfg.loadYAML(cli.config)
+		if err != nil {
+			if !fs.Changed("config") && errors.Is(err, os.ErrNotExist) {
+				// Default config path is optional when absent.
+			} else {
+				return config{}, nil, err
+			}
+		} else {
+			reloader = &configReloader{
+				path:    cli.config,
+				mtime:   mtime,
+				fs:      fs,
+				cli:     cli,
+				warnOut: os.Stderr,
+			}
+		}
+	}
+
+	if err := applyCLIOverrides(&cfg, fs, cli); err != nil {
+		return config{}, nil, err
+	}
+
+	return cfg, reloader, nil
 }
 
 func resolveOutput(cli *cliFlags) (string, error) {
