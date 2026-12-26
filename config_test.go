@@ -24,7 +24,7 @@ import (
 	"github.com/spf13/pflag"
 )
 
-func parseTestFlags(t *testing.T, args ...string) (*pflag.FlagSet, *cliFlags) {
+func parseTestFlagsRaw(t *testing.T, args ...string) (*pflag.FlagSet, *cliFlags) {
 	t.Helper()
 	fs := pflag.NewFlagSet("test", pflag.ContinueOnError)
 	cli := registerFlags(fs)
@@ -32,6 +32,12 @@ func parseTestFlags(t *testing.T, args ...string) (*pflag.FlagSet, *cliFlags) {
 		t.Fatalf("fs.Parse(%v) unexpected error: %v", args, err)
 	}
 	return fs, cli
+}
+
+func parseTestFlags(t *testing.T, args ...string) (*pflag.FlagSet, *cliFlags) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	return parseTestFlagsRaw(t, args...)
 }
 
 func writeTempYAML(t *testing.T, name, content string) string {
@@ -253,11 +259,6 @@ func TestResolveConfigErrors(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "empty config flag",
-			args:    []string{"--config", ""},
-			wantErr: "cannot be empty",
-		},
-		{
 			name:    "missing file",
 			args:    []string{"-c", filepath.Join(t.TempDir(), "does-not-exist.yaml")},
 			wantErr: "no such file",
@@ -341,6 +342,110 @@ func TestResolveConfigErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDefaultConfigPath(t *testing.T) {
+	t.Run("XDG_CONFIG_HOME set", func(t *testing.T) {
+		t.Setenv("XDG_CONFIG_HOME", "/tmp/custom-xdg")
+		t.Setenv("HOME", "/tmp/custom-home")
+		want := filepath.Join("/tmp/custom-xdg", dfltConfigFile)
+		if got := defaultConfigPath(); got != want {
+			t.Fatalf("defaultConfigPath() = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("XDG_CONFIG_HOME unset falls back to HOME", func(t *testing.T) {
+		t.Setenv("XDG_CONFIG_HOME", "")
+		_ = os.Unsetenv("XDG_CONFIG_HOME")
+		t.Setenv("HOME", "/tmp/custom-home")
+		want := filepath.Join("/tmp/custom-home", ".config", dfltConfigFile)
+		if got := defaultConfigPath(); got != want {
+			t.Fatalf("defaultConfigPath() = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("XDG_CONFIG_HOME empty falls back to HOME", func(t *testing.T) {
+		t.Setenv("XDG_CONFIG_HOME", "")
+		t.Setenv("HOME", "/tmp/custom-home")
+		want := filepath.Join("/tmp/custom-home", ".config", dfltConfigFile)
+		if got := defaultConfigPath(); got != want {
+			t.Fatalf("defaultConfigPath() = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("both unset", func(t *testing.T) {
+		t.Setenv("XDG_CONFIG_HOME", "")
+		_ = os.Unsetenv("XDG_CONFIG_HOME")
+		t.Setenv("HOME", "")
+		_ = os.Unsetenv("HOME")
+		if got := defaultConfigPath(); got != "" {
+			t.Fatalf("defaultConfigPath() = %q, want \"\"", got)
+		}
+	})
+}
+
+func TestResolveConfigDefaultFileAutoLoad(t *testing.T) {
+	t.Run("absent default file uses defaults", func(t *testing.T) {
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		fs, cli := parseTestFlagsRaw(t)
+		got, err := resolveConfig(fs, cli)
+		if err != nil {
+			t.Fatalf("resolveConfig() unexpected error: %v", err)
+		}
+		if want := defaultConfig(); got != want {
+			t.Fatalf("resolveConfig() = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("present default file loads", func(t *testing.T) {
+		xdg := t.TempDir()
+		t.Setenv("XDG_CONFIG_HOME", xdg)
+		p := filepath.Join(xdg, dfltConfigFile)
+		if err := os.WriteFile(p, []byte("spacing: 3\ncolors:\n  number: \"#123\"\n"), 0o600); err != nil {
+			t.Fatalf("writing default config: %v", err)
+		}
+
+		fs, cli := parseTestFlagsRaw(t)
+		got, err := resolveConfig(fs, cli)
+		if err != nil {
+			t.Fatalf("resolveConfig() unexpected error: %v", err)
+		}
+		if got.Spacing != 3 || got.Colors.Number != "#123" {
+			t.Fatalf("unexpected loaded config: %+v", got)
+		}
+	})
+
+	t.Run("invalid default file returns error", func(t *testing.T) {
+		xdg := t.TempDir()
+		t.Setenv("XDG_CONFIG_HOME", xdg)
+		p := filepath.Join(xdg, dfltConfigFile)
+		if err := os.WriteFile(p, []byte("spacing: [bad\n"), 0o600); err != nil {
+			t.Fatalf("writing invalid default config: %v", err)
+		}
+
+		fs, cli := parseTestFlagsRaw(t)
+		if _, err := resolveConfig(fs, cli); err == nil {
+			t.Fatal("expected error for invalid default config file, got nil")
+		}
+	})
+
+	t.Run("empty --config disables default file", func(t *testing.T) {
+		xdg := t.TempDir()
+		t.Setenv("XDG_CONFIG_HOME", xdg)
+		p := filepath.Join(xdg, dfltConfigFile)
+		if err := os.WriteFile(p, []byte("spacing: 5\n"), 0o600); err != nil {
+			t.Fatalf("writing default config: %v", err)
+		}
+
+		fs, cli := parseTestFlagsRaw(t, "-c", "")
+		got, err := resolveConfig(fs, cli)
+		if err != nil {
+			t.Fatalf("resolveConfig() unexpected error: %v", err)
+		}
+		if want := defaultConfig(); got != want {
+			t.Fatalf("resolveConfig() = %+v, want %+v", got, want)
+		}
+	})
 }
 
 func TestCLINonIntegerSpacing(t *testing.T) {

@@ -20,10 +20,26 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"github.com/spf13/pflag"
 	"gopkg.in/yaml.v3"
 )
+
+const dfltConfigFile = "i3-predict-layout.yaml"
+
+func defaultConfigPath() string {
+	dir := os.Getenv("XDG_CONFIG_HOME")
+	if dir == "" {
+		if home := os.Getenv("HOME"); home != "" {
+			dir = filepath.Join(home, ".config")
+		}
+	}
+	if dir == "" {
+		return ""
+	}
+	return filepath.Join(dir, dfltConfigFile)
+}
 
 type config struct {
 	Align   string       `yaml:"align"`
@@ -156,7 +172,7 @@ type cliFlags struct {
 func registerFlags(fs *pflag.FlagSet) *cliFlags {
 	cli := new(cliFlags)
 
-	fs.StringVarP(&cli.config, "config", "c", "", "Path to YAML configuration file")
+	fs.StringVarP(&cli.config, "config", "c", defaultConfigPath(), "Path to YAML configuration file")
 	fs.StringVarP(&cli.output, "output", "o", "", "Only process events for the given output")
 	fs.StringVar(&cli.outputEnv, "output-env", "", "Process events only for output specified in given environment variable")
 	fs.IntVar(&cli.fontNum, "font-num", 0, "Polybar font number")
@@ -185,12 +201,13 @@ func registerFlags(fs *pflag.FlagSet) *cliFlags {
 func resolveConfig(fs *pflag.FlagSet, cli *cliFlags) (config, error) {
 	cfg := defaultConfig()
 
-	if fs.Changed("config") {
-		if cli.config == "" {
-			return config{}, errors.New("--config path cannot be empty")
-		}
+	if cli.config != "" {
 		if err := cfg.loadYAML(cli.config); err != nil {
-			return config{}, err
+			if !fs.Changed("config") && errors.Is(err, os.ErrNotExist) {
+				// Default config path is optional when absent.
+			} else {
+				return config{}, err
+			}
 		}
 	}
 
