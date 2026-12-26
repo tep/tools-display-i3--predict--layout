@@ -26,10 +26,11 @@ import (
 )
 
 type config struct {
-	Align  string       `yaml:"align"`
-	Fonts  fontsConfig  `yaml:"fonts"`
-	Colors colorsConfig `yaml:"colors"`
-	Icons  iconsConfig  `yaml:"icons"`
+	Align   string       `yaml:"align"`
+	Spacing int          `yaml:"spacing"`
+	Fonts   fontsConfig  `yaml:"fonts"`
+	Colors  colorsConfig `yaml:"colors"`
+	Icons   iconsConfig  `yaml:"icons"`
 }
 
 type fontsConfig struct {
@@ -56,6 +57,7 @@ type iconsConfig struct {
 
 func defaultConfig() config {
 	return config{
+		Spacing: dfltSpacing,
 		Colors: colorsConfig{
 			Peer:    dfltPeerColor,
 			Inside:  dfltInsideColor,
@@ -72,6 +74,20 @@ func defaultConfig() config {
 	}
 }
 
+type yamlSpacing int
+
+func (s *yamlSpacing) UnmarshalYAML(value *yaml.Node) error {
+	if value.Kind != yaml.ScalarNode || value.Tag != "!!int" {
+		return fmt.Errorf("spacing must be an integer, got %q", value.Value)
+	}
+	var v int
+	if err := value.Decode(&v); err != nil {
+		return err
+	}
+	*s = yamlSpacing(v)
+	return nil
+}
+
 func (c *config) loadYAML(path string) error {
 	f, err := os.Open(path)
 	if err != nil {
@@ -82,12 +98,32 @@ func (c *config) loadYAML(path string) error {
 	dec := yaml.NewDecoder(f)
 	dec.KnownFields(true)
 
-	if err := dec.Decode(c); err != nil {
+	raw := struct {
+		Align   string       `yaml:"align"`
+		Spacing yamlSpacing  `yaml:"spacing"`
+		Fonts   fontsConfig  `yaml:"fonts"`
+		Colors  colorsConfig `yaml:"colors"`
+		Icons   iconsConfig  `yaml:"icons"`
+	}{
+		Align:   c.Align,
+		Spacing: yamlSpacing(c.Spacing),
+		Fonts:   c.Fonts,
+		Colors:  c.Colors,
+		Icons:   c.Icons,
+	}
+
+	if err := dec.Decode(&raw); err != nil {
 		if errors.Is(err, io.EOF) {
 			return nil
 		}
 		return fmt.Errorf("decoding config %q: %w", path, err)
 	}
+
+	c.Align = raw.Align
+	c.Spacing = int(raw.Spacing)
+	c.Fonts = raw.Fonts
+	c.Colors = raw.Colors
+	c.Icons = raw.Icons
 
 	return nil
 }
@@ -98,6 +134,7 @@ type cliFlags struct {
 	outputEnv string
 	fontNum   int
 	align     string
+	spacing   int
 
 	fontDesc       string
 	numberFontDesc string
@@ -124,6 +161,7 @@ func registerFlags(fs *pflag.FlagSet) *cliFlags {
 	fs.StringVar(&cli.outputEnv, "output-env", "", "Process events only for output specified in given environment variable")
 	fs.IntVar(&cli.fontNum, "font-num", 0, "Polybar font number")
 	fs.StringVarP(&cli.align, "align", "a", "", "Pango rise attribute for icon vertical alignment")
+	fs.IntVarP(&cli.spacing, "spacing", "s", dfltSpacing, "Number of non-breaking spaces between number and icon spans")
 
 	fs.StringVar(&cli.fontDesc, "font-desc", "", "Default Pango Font Description")
 	fs.StringVar(&cli.numberFontDesc, "number-font-desc", "", "Pango Font Description for number")
@@ -158,6 +196,9 @@ func resolveConfig(fs *pflag.FlagSet, cli *cliFlags) (config, error) {
 
 	if fs.Changed("align") {
 		cfg.Align = cli.align
+	}
+	if fs.Changed("spacing") {
+		cfg.Spacing = cli.spacing
 	}
 
 	if fs.Changed("font-desc") {
@@ -202,6 +243,10 @@ func resolveConfig(fs *pflag.FlagSet, cli *cliFlags) (config, error) {
 		cfg.Icons.SplitvOutside = icon(cli.splitvOutsideIcon)
 	}
 
+	if cfg.Spacing < 0 {
+		return config{}, fmt.Errorf("spacing must be non-negative: %d", cfg.Spacing)
+	}
+
 	if cli.fontNum != 0 && (cfg.Fonts.Default != "" || cfg.Fonts.Number != "" || cfg.Fonts.Icon != "") {
 		return config{}, errors.New("Only one of --font-num or Pango font descriptions is allowed")
 	}
@@ -232,6 +277,7 @@ func (c config) emitter(fontNum int) emitter {
 		pango:   pango,
 		fontNum: fontNum,
 		align:   c.Align,
+		spacing: c.Spacing,
 		fonts:   c.Fonts,
 		colors:  c.Colors,
 		icons:   c.Icons,

@@ -42,12 +42,15 @@ const (
 	dfltNumberOverflow = "+"
 
 	numBox = "\u20DE"
+
+	dfltSpacing = 1
 )
 
 type emitter struct {
 	pango   bool
 	fontNum int
 	align   string
+	spacing int
 	fonts   fontsConfig
 	colors  colorsConfig
 	icons   iconsConfig
@@ -57,6 +60,7 @@ func (e *emitter) indicator(s *stack) indicator {
 	lo, pl := s.nextLayout()
 
 	return indicator{
+		spacing: e.spacing,
 		number: segment{
 			text:  e.numberIcon(s),
 			color: e.numberColor(pl),

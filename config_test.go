@@ -46,6 +46,7 @@ func writeTempYAML(t *testing.T, name, content string) string {
 func TestDefaultConfig(t *testing.T) {
 	got := defaultConfig()
 	want := config{
+		Spacing: dfltSpacing,
 		Colors: colorsConfig{
 			Peer:    dfltPeerColor,
 			Inside:  dfltInsideColor,
@@ -80,6 +81,7 @@ func TestResolveConfigDefaults(t *testing.T) {
 func TestResolveConfigFullYAML(t *testing.T) {
 	path := writeTempYAML(t, "full.yaml", `
 align: "-6pt"
+spacing: 2
 fonts:
   default: "Monospace 10"
   number: "Symbola 12"
@@ -105,7 +107,8 @@ icons:
 	}
 
 	want := config{
-		Align: "-6pt",
+		Align:   "-6pt",
+		Spacing: 2,
 		Fonts: fontsConfig{
 			Default: "Monospace 10",
 			Number:  "Symbola 12",
@@ -134,6 +137,7 @@ icons:
 
 func TestResolveConfigPartialYAMLAndExplicitEmpty(t *testing.T) {
 	path := writeTempYAML(t, "partial.yaml", `
+spacing: 0
 fonts:
   number: "Symbola 12"
 colors:
@@ -150,6 +154,7 @@ icons:
 	}
 
 	want := defaultConfig()
+	want.Spacing = 0
 	want.Fonts.Number = "Symbola 12"
 	want.Colors.Peer = "#123456"
 	want.Colors.Inside = ""
@@ -175,6 +180,7 @@ func TestResolveConfigEmptyYAML(t *testing.T) {
 func TestResolveConfigPrecedence(t *testing.T) {
 	path := writeTempYAML(t, "override.yaml", `
 align: "-4pt"
+spacing: 3
 fonts:
   default: "Mono 10"
   number: "Symbola 12"
@@ -192,6 +198,7 @@ icons:
 	fs, cli := parseTestFlags(t,
 		"-c", path,
 		"-a", "-6pt",
+		"-s", "2",
 		"--number-color", "#FFF",
 		"--icon-font-desc", "Custom Icon 16",
 		"--stacked-peer-icon", "C",
@@ -202,7 +209,8 @@ icons:
 	}
 
 	want := config{
-		Align: "-6pt",
+		Align:   "-6pt",
+		Spacing: 2,
 		Fonts: fontsConfig{
 			Default: "Mono 10",
 			Number:  "Symbola 12",
@@ -231,6 +239,9 @@ icons:
 
 func TestResolveConfigErrors(t *testing.T) {
 	yamlWithFont := writeTempYAML(t, "font.yaml", "fonts:\n  number: \"Symbola 12\"\n")
+	yamlWithNegSpacing := writeTempYAML(t, "neg-spacing.yaml", "spacing: -1\n")
+	yamlWithStrSpacing := writeTempYAML(t, "str-spacing.yaml", "spacing: \"two\"\n")
+	yamlWithFloatSpacing := writeTempYAML(t, "float-spacing.yaml", "spacing: 1.5\n")
 	invalidYAML := writeTempYAML(t, "invalid.yaml", "fonts: [unclosed\n")
 	unknownField := writeTempYAML(t, "unknown.yaml", "colors:\n  bogus: \"#FFF\"\n")
 	yamlWithOutput := writeTempYAML(t, "output.yaml", "output: DP-1\n")
@@ -291,6 +302,31 @@ func TestResolveConfigErrors(t *testing.T) {
 			args:    []string{"--font-num", "2", "-c", yamlWithFont},
 			wantErr: "--font-num",
 		},
+		{
+			name:    "cli negative spacing short flag",
+			args:    []string{"-s", "-1"},
+			wantErr: "non-negative",
+		},
+		{
+			name:    "cli negative spacing long flag",
+			args:    []string{"--spacing=-2"},
+			wantErr: "non-negative",
+		},
+		{
+			name:    "yaml negative spacing",
+			args:    []string{"-c", yamlWithNegSpacing},
+			wantErr: "non-negative",
+		},
+		{
+			name:    "yaml string spacing",
+			args:    []string{"-c", yamlWithStrSpacing},
+			wantErr: "decoding config",
+		},
+		{
+			name:    "yaml float spacing",
+			args:    []string{"-c", yamlWithFloatSpacing},
+			wantErr: "decoding config",
+		},
 	}
 
 	for _, tc := range tests {
@@ -304,6 +340,14 @@ func TestResolveConfigErrors(t *testing.T) {
 				t.Fatalf("error = %q, want substring %q", err.Error(), tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestCLINonIntegerSpacing(t *testing.T) {
+	fs := pflag.NewFlagSet("test", pflag.ContinueOnError)
+	registerFlags(fs)
+	if err := fs.Parse([]string{"-s", "abc"}); err == nil {
+		t.Fatal("expected error for non-integer --spacing, got nil")
 	}
 }
 

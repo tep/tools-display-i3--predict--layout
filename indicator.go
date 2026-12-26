@@ -13,8 +13,9 @@ type segment struct {
 }
 
 type indicator struct {
-	number segment
-	icon   segment
+	number  segment
+	icon    segment
+	spacing int
 }
 
 func (i *indicator) polybar() string {
@@ -70,5 +71,9 @@ func (i *indicator) pango() string {
 		parts = append(parts, s)
 	}
 
-	return strings.Join(parts, " ")
+	sep := ""
+	if i.spacing > 0 {
+		sep = strings.Repeat("&#xA0;", i.spacing)
+	}
+	return strings.Join(parts, sep)
 }

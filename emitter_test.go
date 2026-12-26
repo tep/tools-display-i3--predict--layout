@@ -57,32 +57,32 @@ func TestEmitterSeparateNumberColorAndFonts(t *testing.T) {
 		{
 			name: "stacked peer",
 			s:    makeStack(i3.Stacked, i3.SplitH, 2),
-			want: `<span color="#CCCCCC" font_desc="Symbola 12">🯲` + numBox + `</span> <span color="` + dfltPeerColor + `" font_desc="Nerd 14">` + dfltStackedPeer + `</span>`,
+			want: `<span color="#CCCCCC" font_desc="Symbola 12">🯲` + numBox + `</span>&#xA0;<span color="` + dfltPeerColor + `" font_desc="Nerd 14">` + dfltStackedPeer + `</span>`,
 		},
 		{
 			name: "tabbed peer",
 			s:    makeStack(i3.Tabbed, i3.SplitH, 3),
-			want: `<span color="#CCCCCC" font_desc="Symbola 12">🯳` + numBox + `</span> <span color="` + dfltPeerColor + `" font_desc="Nerd 14">` + dfltTabbedPeer + `</span>`,
+			want: `<span color="#CCCCCC" font_desc="Symbola 12">🯳` + numBox + `</span>&#xA0;<span color="` + dfltPeerColor + `" font_desc="Nerd 14">` + dfltTabbedPeer + `</span>`,
 		},
 		{
 			name: "splith inside",
 			s:    makeStack(i3.SplitH, i3.SplitV, 1),
-			want: `<span color="#CCCCCC" font_desc="Symbola 12">🯱` + numBox + `</span> <span color="` + dfltInsideColor + `" font_desc="Nerd 14">` + dfltSplithInside + `</span>`,
+			want: `<span color="#CCCCCC" font_desc="Symbola 12">🯱` + numBox + `</span>&#xA0;<span color="` + dfltInsideColor + `" font_desc="Nerd 14">` + dfltSplithInside + `</span>`,
 		},
 		{
 			name: "splith outside",
 			s:    makeStack(i3.SplitH, i3.SplitV, 2),
-			want: `<span color="#CCCCCC" font_desc="Symbola 12">🯲` + numBox + `</span> <span color="` + dfltOutsideColor + `" font_desc="Nerd 14">` + dfltSplithOutside + `</span>`,
+			want: `<span color="#CCCCCC" font_desc="Symbola 12">🯲` + numBox + `</span>&#xA0;<span color="` + dfltOutsideColor + `" font_desc="Nerd 14">` + dfltSplithOutside + `</span>`,
 		},
 		{
 			name: "splitv inside",
 			s:    makeStack(i3.SplitV, i3.Tabbed, 2),
-			want: `<span color="#CCCCCC" font_desc="Symbola 12">🯲` + numBox + `</span> <span color="` + dfltInsideColor + `" font_desc="Nerd 14">` + dfltSplitvInside + `</span>`,
+			want: `<span color="#CCCCCC" font_desc="Symbola 12">🯲` + numBox + `</span>&#xA0;<span color="` + dfltInsideColor + `" font_desc="Nerd 14">` + dfltSplitvInside + `</span>`,
 		},
 		{
 			name: "splitv outside",
 			s:    makeStack(i3.SplitV, i3.SplitH, 2),
-			want: `<span color="#CCCCCC" font_desc="Symbola 12">🯲` + numBox + `</span> <span color="` + dfltOutsideColor + `" font_desc="Nerd 14">` + dfltSplitvOutside + `</span>`,
+			want: `<span color="#CCCCCC" font_desc="Symbola 12">🯲` + numBox + `</span>&#xA0;<span color="` + dfltOutsideColor + `" font_desc="Nerd 14">` + dfltSplitvOutside + `</span>`,
 		},
 	}
 
@@ -115,9 +115,9 @@ func TestEmitterNumberColorFallbackToIconColor(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			want := `<span color="` + tc.wantColor + `" font_desc="Symbola 12">🯲` + numBox + `</span> <span color="` + tc.wantColor + `" font_desc="Nerd 14">` + tc.wantIcon + `</span>`
+			want := `<span color="` + tc.wantColor + `" font_desc="Symbola 12">🯲` + numBox + `</span>&#xA0;<span color="` + tc.wantColor + `" font_desc="Nerd 14">` + tc.wantIcon + `</span>`
 			if tc.name == "inside" {
-				want = `<span color="` + tc.wantColor + `" font_desc="Symbola 12">🯱` + numBox + `</span> <span color="` + tc.wantColor + `" font_desc="Nerd 14">` + tc.wantIcon + `</span>`
+				want = `<span color="` + tc.wantColor + `" font_desc="Symbola 12">🯱` + numBox + `</span>&#xA0;<span color="` + tc.wantColor + `" font_desc="Nerd 14">` + tc.wantIcon + `</span>`
 			}
 			if got := e.format(tc.s); got != want {
 				t.Fatalf("format() =\n  %q\nwant:\n  %q", got, want)
@@ -137,17 +137,17 @@ func TestEmitterFontFallbacks(t *testing.T) {
 		{
 			name:  "default font shared by both",
 			fonts: fontsConfig{Default: "Mono 10"},
-			want:  `<span color="` + dfltPeerColor + `" font_desc="Mono 10">🯱` + numBox + `</span> <span color="` + dfltPeerColor + `" font_desc="Mono 10">` + dfltStackedPeer + `</span>`,
+			want:  `<span color="` + dfltPeerColor + `" font_desc="Mono 10">🯱` + numBox + `</span>&#xA0;<span color="` + dfltPeerColor + `" font_desc="Mono 10">` + dfltStackedPeer + `</span>`,
 		},
 		{
 			name:  "default plus icon override",
 			fonts: fontsConfig{Default: "Mono 10", Icon: "Nerd 14"},
-			want:  `<span color="` + dfltPeerColor + `" font_desc="Mono 10">🯱` + numBox + `</span> <span color="` + dfltPeerColor + `" font_desc="Nerd 14">` + dfltStackedPeer + `</span>`,
+			want:  `<span color="` + dfltPeerColor + `" font_desc="Mono 10">🯱` + numBox + `</span>&#xA0;<span color="` + dfltPeerColor + `" font_desc="Nerd 14">` + dfltStackedPeer + `</span>`,
 		},
 		{
 			name:  "number only omits icon font_desc",
 			fonts: fontsConfig{Number: "Symbola 12"},
-			want:  `<span color="` + dfltPeerColor + `" font_desc="Symbola 12">🯱` + numBox + `</span> <span color="` + dfltPeerColor + `">` + dfltStackedPeer + `</span>`,
+			want:  `<span color="` + dfltPeerColor + `" font_desc="Symbola 12">🯱` + numBox + `</span>&#xA0;<span color="` + dfltPeerColor + `">` + dfltStackedPeer + `</span>`,
 		},
 	}
 
@@ -207,17 +207,61 @@ func TestEmitterAlignOnlyOnIconSpan(t *testing.T) {
 	cfg.Colors.Number = "#CCC"
 
 	eNoAlign := cfg.emitter(0)
-	wantNoAlign := `<span color="#CCC" font_desc="Symbola 12">🯱` + numBox + `</span> <span color="` + dfltPeerColor + `" font_desc="Nerd 14">` + dfltStackedPeer + `</span>`
+	wantNoAlign := `<span color="#CCC" font_desc="Symbola 12">🯱` + numBox + `</span>&#xA0;<span color="` + dfltPeerColor + `" font_desc="Nerd 14">` + dfltStackedPeer + `</span>`
 	if got := eNoAlign.format(s); got != wantNoAlign {
 		t.Fatalf("without align: format() =\n  %q\nwant:\n  %q", got, wantNoAlign)
 	}
 
 	cfg.Align = "-6pt"
 	eAligned := cfg.emitter(0)
-	wantAligned := `<span color="#CCC" font_desc="Symbola 12">🯱` + numBox + `</span> <span color="` + dfltPeerColor + `" font_desc="Nerd 14" rise="-6pt">` + dfltStackedPeer + `</span>`
+	wantAligned := `<span color="#CCC" font_desc="Symbola 12">🯱` + numBox + `</span>&#xA0;<span color="` + dfltPeerColor + `" font_desc="Nerd 14" rise="-6pt">` + dfltStackedPeer + `</span>`
 	if got := eAligned.format(s); got != wantAligned {
 		t.Fatalf("with align: format() =\n  %q\nwant:\n  %q", got, wantAligned)
 	}
+}
+
+func TestEmitterSpacing(t *testing.T) {
+	s := makeStack(i3.Stacked, i3.SplitH, 1)
+
+	tests := []struct {
+		name    string
+		spacing int
+		wantSep string
+	}{
+		{"zero spaces", 0, ""},
+		{"one space", 1, "&#xA0;"},
+		{"two spaces", 2, "&#xA0;&#xA0;"},
+		{"four spaces", 4, "&#xA0;&#xA0;&#xA0;&#xA0;"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := defaultConfig()
+			cfg.Spacing = tc.spacing
+			cfg.Fonts = fontsConfig{Number: "Symbola 12", Icon: "Nerd 14"}
+			cfg.Colors.Number = "#CCC"
+			e := cfg.emitter(0)
+
+			want := `<span color="#CCC" font_desc="Symbola 12">🯱` + numBox + `</span>` + tc.wantSep + `<span color="` + dfltPeerColor + `" font_desc="Nerd 14">` + dfltStackedPeer + `</span>`
+			if got := e.format(s); got != want {
+				t.Fatalf("format() = %q, want %q", got, want)
+			}
+		})
+	}
+
+	t.Run("empty icon omits trailing spaces", func(t *testing.T) {
+		cfg := defaultConfig()
+		cfg.Spacing = 4
+		cfg.Fonts = fontsConfig{Number: "Symbola 12", Icon: "Nerd 14"}
+		cfg.Colors.Number = "#CCC"
+		e := cfg.emitter(0)
+
+		emptyIconStack := &stack{nodes: []*i3.Node{{Type: i3.Con}}}
+		want := `<span color="#CCC" font_desc="Symbola 12">🯱` + numBox + `</span>`
+		if got := e.format(emptyIconStack); got != want {
+			t.Fatalf("format() = %q, want %q", got, want)
+		}
+	})
 }
 
 func TestEmitterNumberIconBounds(t *testing.T) {
